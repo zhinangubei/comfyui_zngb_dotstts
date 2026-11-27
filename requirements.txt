@@ -1,0 +1,14 @@
+# 轻量依赖。torch/torchaudio/torchvision、transformers（>=5.13，Qwen3-ASR 原生支持）、
+# accelerate、NumPy 与 CUDA 栈由 ComfyUI 环境提供，不在此重复安装。
+huggingface-hub>=0.26
+hf-xet>=1.6
+einops>=0.8
+langcodes[data]
+librosa>=0.11.0,<1
+lingua-language-detector
+loguru
+soundfile>=0.13.1
+torchdiffeq
+PyYAML>=6.0.3
+safetensors>=0.8.0rc0
+tqdm
