@@ -18,7 +18,7 @@ DEFAULT_ASR_MODEL = "Qwen/Qwen3-ASR-1.7B-hf"
 DEFAULT_ASR_REVISION = "bcd2b5b7f32b480ab5790554cfa8347f246a14f3"
 DEFAULT_ALIGNER_MODEL = "Qwen/Qwen3-ForcedAligner-0.6B-hf"
 DEFAULT_ALIGNER_REVISION = "c07281df297b9905d24a508279258cccf987a064"
-PUNCTUATION_END = re.compile(r"[。！？!?；;…][\"'”’）)]*$")
+PUNCTUATION_END = re.compile(r"[。．.！？!?；;，,、…][\"'”’）)]*$")
 _SNAPSHOT_LOCK = threading.Lock()
 _VERIFIED_SNAPSHOTS: dict[
     tuple[str, str], tuple[str, tuple[tuple[str, int, int], ...]]
@@ -155,7 +155,7 @@ def _join_token_text(parts: list[str]) -> str:
             output
             and piece
             and output[-1].isascii()
-            and output[-1].isalnum()
+            and (output[-1].isalnum() or output[-1] in ".!?;,")
             and piece[0].isascii()
             and piece[0].isalnum()
             and not output.endswith(" ")
@@ -168,11 +168,12 @@ def _join_token_text(parts: list[str]) -> str:
 
 def group_timed_tokens(
     tokens: list[TimedToken],
-    *,
-    gap_ms: int = 650,
-    max_segment_ms: int = 12_000,
-    punctuation_min_ms: int = 1_200,
 ) -> tuple[TranscriptionSegment, ...]:
+    """Split timed tokens into cues at sentence punctuation only.
+
+    Punctuation must already be attached to token text (see
+    attach_punctuation); tokens without punctuation stay in one cue.
+    """
     if not tokens:
         return ()
     segments: list[TranscriptionSegment] = []
@@ -180,23 +181,8 @@ def group_timed_tokens(
     for token in tokens:
         if token.end_ms <= token.start_ms:
             continue
-        if group:
-            gap = token.start_ms - group[-1].end_ms
-            elapsed = token.end_ms - group[0].start_ms
-            if gap >= int(gap_ms) or elapsed > int(max_segment_ms):
-                text = _join_token_text([item.text for item in group])
-                if text:
-                    segments.append(
-                        TranscriptionSegment(
-                            len(segments), group[0].start_ms, group[-1].end_ms, text
-                        )
-                    )
-                group = []
         group.append(token)
-        elapsed = group[-1].end_ms - group[0].start_ms
-        if elapsed >= int(punctuation_min_ms) and PUNCTUATION_END.search(
-            str(token.text).strip()
-        ):
+        if PUNCTUATION_END.search(str(token.text).strip()):
             text = _join_token_text([item.text for item in group])
             if text:
                 segments.append(
@@ -214,6 +200,42 @@ def group_timed_tokens(
                 )
             )
     return tuple(segments)
+
+
+def attach_punctuation(
+    tokens: list[TimedToken], transcript: str
+) -> list[TimedToken]:
+    """Re-attach ASR punctuation to aligned tokens.
+
+    The forced aligner drops punctuation, so punctuation-based cue splitting
+    needs it mapped back from the ASR transcript onto the matching characters.
+    Only punctuation is attached; inter-word spaces stay out of the token text
+    so PUNCTUATION_END still matches English sentence ends like "now.".
+    """
+    plain = "".join(token.text for token in tokens)
+    if not plain:
+        return tokens
+    result: list[TimedToken] = []
+    cursor = 0
+    for token in tokens:
+        body = token.text
+        index = transcript.find(body, cursor)
+        if index < 0:
+            result.append(token)
+            continue
+        end = index + len(body)
+        cursor = end
+        suffix_end = end
+        while suffix_end < len(transcript) and not transcript[suffix_end].isalnum():
+            suffix_end += 1
+        suffix = "".join(
+            ch
+            for ch in transcript[end:suffix_end]
+            if not ch.isspace()
+        )
+        cursor = suffix_end
+        result.append(replace(token, text=body + suffix) if suffix else token)
+    return result
 
 
 def _normalized_embeddings(embeddings: Any):
@@ -491,9 +513,6 @@ class QwenAsrEngine:
         speaker_count: int = 0,
         speaker_model_dir: str | Path | None = None,
         speaker_similarity_threshold: float = 0.72,
-        segment_gap_ms: int = 650,
-        max_segment_ms: int = 12_000,
-        punctuation_min_ms: int = 1_200,
     ) -> TranscriptionResult:
         import soundfile as sf
 
@@ -549,12 +568,7 @@ class QwenAsrEngine:
                         ),
                     )
                 )
-        segments = group_timed_tokens(
-            tokens,
-            gap_ms=int(segment_gap_ms),
-            max_segment_ms=int(max_segment_ms),
-            punctuation_min_ms=int(punctuation_min_ms),
-        )
+        segments = group_timed_tokens(attach_punctuation(tokens, text))
         if not segments:
             info = sf.info(source)
             duration_ms = max(1, round(info.frames / info.samplerate * 1000))

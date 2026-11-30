@@ -30,9 +30,6 @@ def run_transcription(
     device: str = "cuda:0",
     speaker_model: ModelHandle | None = None,
     release_after_run: bool = True,
-    segment_gap_ms: int = 650,
-    max_segment_ms: int = 12_000,
-    punctuation_min_ms: int = 1_200,
 ) -> dict[str, Any]:
     global _ENGINE, _ENGINE_KEY
     key = (DEFAULT_ASR_MODEL, DEFAULT_ASR_REVISION, device)
@@ -60,9 +57,6 @@ def run_transcription(
                     speaker_model.model_dir if speaker_model is not None else None
                 ),
                 speaker_similarity_threshold=float(similarity_threshold),
-                segment_gap_ms=int(segment_gap_ms),
-                max_segment_ms=int(max_segment_ms),
-                punctuation_min_ms=int(punctuation_min_ms),
             )
             return result.as_dict()
         finally:

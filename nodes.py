@@ -426,7 +426,8 @@ class ZNGBDotsTTSTranscribe(io.ComfyNode):
             essentials_category="Audio",
             search_aliases=["ASR", "transcribe", "diarization", "自动字幕"],
             description=(
-                "使用 Qwen3-ASR-1.7B + ForcedAligner 生成时间戳；"
+                "使用 Qwen3-ASR-1.7B + ForcedAligner 生成时间戳，"
+                "按 ASR 标点（含逗号）切分字幕；"
                 "可连接 dots.tts Edit 模型，用 CAM++ 进行本地说话人分离。"
             ),
             inputs=[
@@ -459,36 +460,6 @@ class ZNGBDotsTTSTranscribe(io.ComfyNode):
                     min=0.4,
                     max=0.95,
                     step=0.01,
-                ),
-                io.Int.Input(
-                    "segment_gap_ms",
-                    display_name="停顿切分阈值（毫秒）",
-                    default=650,
-                    min=100,
-                    max=5000,
-                    step=50,
-                    tooltip="词间静音超过此值就切一条字幕；语速快的带货口播建议 250–400。",
-                    advanced=True,
-                ),
-                io.Int.Input(
-                    "max_segment_ms",
-                    display_name="单条最大时长（毫秒）",
-                    default=12000,
-                    min=1000,
-                    max=60000,
-                    step=500,
-                    tooltip="无停顿时的强制切分上限；调小可避免长句吞掉多个语义段。",
-                    advanced=True,
-                ),
-                io.Int.Input(
-                    "punctuation_min_ms",
-                    display_name="标点切分最小时长（毫秒）",
-                    default=1200,
-                    min=0,
-                    max=10000,
-                    step=100,
-                    tooltip="句末标点（。！？；）且段长超过此值时切条；0 表示遇标点即切。",
-                    advanced=True,
                 ),
                 io.Boolean.Input(
                     "release_after_run",
@@ -550,9 +521,6 @@ class ZNGBDotsTTSTranscribe(io.ComfyNode):
         release_after_run: bool,
         device: str,
         speaker_model: ModelHandle | None = None,
-        segment_gap_ms: int = 650,
-        max_segment_ms: int = 12000,
-        punctuation_min_ms: int = 1200,
     ) -> io.NodeOutput:
         report = run_transcription(
             audio,
@@ -563,9 +531,6 @@ class ZNGBDotsTTSTranscribe(io.ComfyNode):
             device=device,
             speaker_model=speaker_model,
             release_after_run=bool(release_after_run),
-            segment_gap_ms=int(segment_gap_ms),
-            max_segment_ms=int(max_segment_ms),
-            punctuation_min_ms=int(punctuation_min_ms),
         )
         timeline_json = json.dumps(
             {

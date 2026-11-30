@@ -61,10 +61,7 @@ LLM / 手写 edits JSON ──────────────────�
 - ASR 模型：**Qwen/Qwen3-ASR-1.7B-hf**（锁定 revision，逐文件 SHA-256 校验），识别质量优于 0.6B；
 - 时间戳：Qwen3-ForcedAligner-0.6B（同样锁定版本校验）；
 - 识别语言：auto / Chinese / English / Cantonese / Japanese / Korean；
-- 切分参数（高级选项）：
-  - `segment_gap_ms`（默认 650）：词间静音超过此值切一条字幕；**快语速口播建议 250–400**；
-  - `max_segment_ms`（默认 12000）：无停顿时的强制切分上限；
-  - `punctuation_min_ms`（默认 1200）：句末标点切条的最短段长，0 表示遇标点即切；
+- **切分方式：仅按 ASR 标点切分**（。！？；，、… 及英文对应标点）。ASR 转写自带标点，节点把标点回填到对齐后的字/词时间戳上，遇标点即切一条字幕，字幕文本保留标点；ASR 未输出标点时整段作为一条；
 - 说话人分离：连接 **Edit Model Load** 输出（CAM++ 编码器在 edit 模型目录内），支持指定人数或自动聚类。
 
 ## 模型位置
